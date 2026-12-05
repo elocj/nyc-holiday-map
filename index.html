@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>NYC Trip Map</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+  <style>
+    :root {
+      --bg: #f7f4ef;
+      --panel: #ffffff;
+      --ink: #1d1b19;
+      --muted: #6b655e;
+      --line: #e4ded5;
+      --accent: #b3261e;
+      --accent-soft: #fbe9e7;
+      --home: #1f5c4a;
+      --optional: #8a5a00;
+      --link: #0b57d0;
+      --radius: 12px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--font); }
+    body { display: flex; flex-direction: column; }
+    a { color: var(--link); }
+
+    header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 16px 0; }
+    .titlebar { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+    .subtitle { color: var(--muted); font-size: 13px; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0 12px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+    .tab {
+      flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+      border-radius: 10px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; text-align: left; line-height: 1.2;
+    }
+    .tab small { display: block; color: var(--muted); font-size: 11px; }
+    .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tab[aria-selected="true"] small { color: #ffe3df; }
+    .tab:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+    main { flex: 1; display: flex; min-height: 0; }
+    #map { flex: 1; min-height: 300px; background: #e8e4dc; }
+    aside { width: 400px; max-width: 45vw; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; }
+
+    .day-head h2 { font-size: 20px; margin: 0 0 2px; }
+    .day-head .meta { color: var(--muted); font-size: 13px; }
+    .day-notes { margin: 10px 0 0; padding: 0; list-style: none; }
+    .day-notes li { background: var(--accent-soft); border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-size: 13px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 6px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff;
+      border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 14px; text-decoration: none; cursor: pointer;
+    }
+    .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; user-select: none; }
+    .hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 6px; }
+    .seg button { border: 0; background: var(--panel); padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+    .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+    ol.stops { list-style: none; margin: 14px 0 0; padding: 0; }
+    .stop { display: flex; gap: 10px; padding: 10px 8px; border-top: 1px solid var(--line); cursor: pointer; border-radius: 8px; }
+    .stop:hover { background: #faf7f3; }
+    .stop.nopin { cursor: default; }
+    .stop.nopin:hover { background: none; }
+    .stop .body { flex: 1; min-width: 0; }
+    .stop .name { font-weight: 600; }
+    .stop .time { color: var(--muted); font-size: 13px; }
+    .stop .notes { font-size: 13px; margin-top: 2px; }
+    .stop .links { font-size: 13px; margin-top: 4px; }
+    .tag { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--optional); border: 1px dashed var(--optional); border-radius: 6px; padding: 0 5px; margin-left: 6px; vertical-align: 1px; }
+
+    .badge {
+      flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+      font-size: 13px; font-weight: 700; color: #fff; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    }
+    .badge.home { background: var(--home); }
+    .badge.optional { background: #fff; color: var(--optional); border: 2px dashed var(--optional); box-shadow: none; }
+    .badge.note { background: #fff; color: var(--muted); border: 2px dotted var(--muted); box-shadow: none; }
+
+    .pin-icon { background: none; border: 0; }
+    .pin-icon .badge { width: 30px; height: 30px; }
+
+    .leaflet-popup-content { margin: 12px 14px; font: 14px/1.4 var(--font); min-width: 200px; }
+    .pop-name { font-weight: 700; font-size: 15px; }
+    .pop-time { color: var(--muted); font-size: 13px; }
+    .pop-notes { margin-top: 4px; }
+    .pop-addr { margin-top: 6px; color: var(--muted); font-size: 12px; }
+    .pop-links { margin-top: 6px; }
+    .pop-links div + div { margin-top: 3px; }
+
+    @media (max-width: 860px) {
+      main { flex-direction: column; overflow-y: auto; }
+      body { height: auto; min-height: 100%; }
+      html, body { height: auto; }
+      #map { flex: 0 0 auto; height: 55vh; height: 55svh; }
+      aside { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="titlebar">
+      <h1>NYC Trip</h1>
+      <span class="subtitle">Dec 22, 2026 – Jan 1, 2027</span>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Trip days"></nav>
+  </header>
+  <main>
+    <div id="map" role="region" aria-label="Map"></div>
+    <aside id="panel" aria-live="polite"></aside>
+  </main>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
